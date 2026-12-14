@@ -97,22 +97,22 @@ function buildFacetedRockGeometry(seed = 1): THREE.BufferGeometry {
   return nonIndexed;
 }
 
-/** Build a 6-blade curved lush Genshin grass clump geometry */
+/** Build a 5-blade curved lush Genshin grass clump (2 segs/blade = 20 tris/clump, super fast!) */
 function buildGrassClumpGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const blades = 6;
-  const segs = 3;
+  const blades = 5;
+  const segs = 2;
 
   for (let b = 0; b < blades; b += 1) {
     const angle = (b / blades) * Math.PI * 2 + (b % 2) * 0.4;
-    const rad = 0.06 + (b % 3) * 0.085;
+    const rad = 0.07 + (b % 3) * 0.095;
     const ox = Math.cos(angle) * rad;
     const oz = Math.sin(angle) * rad;
-    const height = 0.42 + ((b * 37) % 10) * 0.032;
-    const lean = 0.14 + (b % 2) * 0.07;
-    const halfW = 0.052;
+    const height = 0.44 + ((b * 37) % 10) * 0.032;
+    const lean = 0.16 + (b % 2) * 0.07;
+    const halfW = 0.062;
     const tx = -Math.sin(angle);
     const tz = Math.cos(angle);
     const lx = Math.cos(angle);
@@ -235,13 +235,13 @@ export function buildIslandScenery(
   const terrainMat = createTerrainMaterial(shared, textures.grass, textures.cliff, textures.marbleTrim);
   const terrainMesh = new THREE.Mesh(terrainData.geometry, terrainMat);
   terrainMesh.receiveShadow = true;
-  terrainMesh.castShadow = true;
+  terrainMesh.castShadow = false; // Hills self-shade via cel ramp; skipping 32k terrain shadow-tris gives huge GPU win!
   terrainMesh.name = 'island-terrain';
   scene.add(terrainMesh);
   shadowOccluders.push(terrainMesh);
 
-  // 3. Ocean & Tidal Lagoon Surface
-  const seaGeo = new THREE.PlaneGeometry(520, 520, 96, 96);
+  // 3. Ocean & Tidal Lagoon Surface (64x64 grid saves 55% ocean vertex cost while keeping smooth coastal swell)
+  const seaGeo = new THREE.PlaneGeometry(460, 460, 64, 64);
   seaGeo.rotateX(-Math.PI / 2);
   const seaMesh = new THREE.Mesh(seaGeo, createOceanWaterMaterial(shared));
   seaMesh.renderOrder = 2;
@@ -877,7 +877,7 @@ export function buildIslandScenery(
     }
 
     const cliffInst = new THREE.InstancedMesh(cliffGeo, cliffRockMat, cliffTransforms.length);
-    cliffInst.castShadow = true;
+    cliffInst.castShadow = false; // Perimeter cliffs don't cast puzzle shadows; skipping cuts shadow-pass load!
     cliffInst.receiveShadow = true;
     const dummy = new THREE.Object3D();
     cliffTransforms.forEach((tr, i) => {
@@ -1015,23 +1015,28 @@ export function buildIslandScenery(
   }
 
   // ============================================================================
-  // 9. GPU-INSTANCED SWAYING GRASS CLUMPS (~22,800 BLADES!) & WILDFLOWERS
+  // 9. GPU-INSTANCED SWAYING GRASS CLUMPS (4 FRUSTUM-CULLED QUADRANTS!) & WILDFLOWERS
   // ============================================================================
   {
-    const maxClumps = 3800;
-    const grassGeo = buildGrassClumpGeometry();
+    const maxClumps = 2300;
+    const baseGrassGeo = buildGrassClumpGeometry();
     const grassMat = createGrassMaterial(shared);
-    const matrices: THREE.Matrix4[] = [];
-    const baseColors: number[] = [];
-    const tipColors: number[] = [];
+
+    // Partition grass cleanly into 4 quadrants so GPU frustum culling skips 50-75% of off-screen grass!
+    const quadData: { mats: THREE.Matrix4[]; baseC: number[]; tipC: number[] }[] = [
+      { mats: [], baseC: [], tipC: [] },
+      { mats: [], baseC: [], tipC: [] },
+      { mats: [], baseC: [], tipC: [] },
+      { mats: [], baseC: [], tipC: [] },
+    ];
+    const allMatrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
     const tmpN = new THREE.Vector3();
-
     const baseCol = new THREE.Color();
     const tipCol = new THREE.Color();
 
     let attempts = 0;
-    while (matrices.length < maxClumps && attempts < 22000) {
+    while (allMatrices.length < maxClumps && attempts < 18000) {
       attempts += 1;
       const x = (rng() - 0.5) * (ISLAND_SIZE - 26);
       const z = (rng() - 0.5) * (ISLAND_SIZE - 26);
@@ -1043,39 +1048,52 @@ export function buildIslandScenery(
 
       dummy.position.set(x, y - 0.04, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      const sc = 0.78 + rng() * 0.65;
-      dummy.scale.set(sc, sc * (0.85 + rng() * 0.45), sc);
+      const sc = 0.88 + rng() * 0.65;
+      dummy.scale.set(sc, sc * (0.85 + rng() * 0.42), sc);
       dummy.updateMatrix();
-      matrices.push(dummy.matrix.clone());
+      const matCopy = dummy.matrix.clone();
+      allMatrices.push(matCopy);
 
-      // Match blade root strictly to Mondstadt meadow green; bright sunlit tips!
+      const qIdx = (x >= 0 ? 1 : 0) + (z >= 0 ? 2 : 0);
+      const q = quadData[qIdx];
+      q.mats.push(matCopy);
+
       const warmShift = rng();
       baseCol.set('#3d7f46').lerp(new THREE.Color('#2f6e52'), warmShift * 0.45);
       tipCol.set('#9fe05a').lerp(new THREE.Color('#d2eb6c'), warmShift * 0.65);
-      baseColors.push(baseCol.r, baseCol.g, baseCol.b);
-      tipColors.push(tipCol.r, tipCol.g, tipCol.b);
+      q.baseC.push(baseCol.r, baseCol.g, baseCol.b);
+      q.tipC.push(tipCol.r, tipCol.g, tipCol.b);
     }
 
-    const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, matrices.length);
-    grassInst.castShadow = false;
-    grassInst.receiveShadow = false;
-    grassInst.frustumCulled = false;
-    for (let i = 0; i < matrices.length; i += 1) {
-      grassInst.setMatrixAt(i, matrices[i]);
-    }
-    grassGeo.setAttribute('aBaseColor', new THREE.InstancedBufferAttribute(new Float32Array(baseColors), 3));
-    grassGeo.setAttribute('aTipColor', new THREE.InstancedBufferAttribute(new Float32Array(tipColors), 3));
-    grassInst.instanceMatrix.needsUpdate = true;
-    scene.add(grassInst);
+    const quadCenters: [number, number][] = [
+      [-34, -34],
+      [34, -34],
+      [-34, 34],
+      [34, 34],
+    ];
+    quadData.forEach((q, qi) => {
+      if (q.mats.length === 0) return;
+      const geo = baseGrassGeo.clone();
+      geo.setAttribute('aBaseColor', new THREE.InstancedBufferAttribute(new Float32Array(q.baseC), 3));
+      geo.setAttribute('aTipColor', new THREE.InstancedBufferAttribute(new Float32Array(q.tipC), 3));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(quadCenters[qi][0], 8, quadCenters[qi][1]), 52);
+      const inst = new THREE.InstancedMesh(geo, grassMat, q.mats.length);
+      inst.castShadow = false;
+      inst.receiveShadow = false;
+      inst.frustumCulled = true;
+      for (let i = 0; i < q.mats.length; i += 1) inst.setMatrixAt(i, q.mats[i]);
+      inst.instanceMatrix.needsUpdate = true;
+      scene.add(inst);
+    });
 
-    // 420 Instanced Glowing Sky-Blue, White & Warm-Gold Wildflowers
+    // 320 Instanced Glowing Sky-Blue, White & Warm-Gold Wildflowers
     const flowerGeo = new THREE.OctahedronGeometry(0.11, 0);
     flowerGeo.scale(1.1, 0.55, 1.1);
     const flowerMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, Math.min(420, matrices.length));
+    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, Math.min(320, allMatrices.length));
     const flowerPalette = [new THREE.Color('#fffef0'), new THREE.Color('#9be7ff'), new THREE.Color('#ffe478')];
     for (let i = 0; i < flowerInst.count; i += 1) {
-      const m = matrices[(i * 7) % matrices.length].clone();
+      const m = allMatrices[(i * 7) % allMatrices.length];
       const pos = new THREE.Vector3().setFromMatrixPosition(m);
       dummy.position.set(pos.x, pos.y + 0.44, pos.z);
       dummy.rotation.set(0, rng() * Math.PI, 0);
@@ -1090,11 +1108,11 @@ export function buildIslandScenery(
   }
 
   // ============================================================================
-  // 10. DRIFTING GOLDEN STAR-MOTES / DANDELION SPORES
+  // 10. DRIFTING GOLDEN STAR-MOTES (100% GPU VERTEX-ANIMATED, ZERO CPU UPLOAD!)
   // ============================================================================
-  const moteCount = 320;
+  const moteCount = 260;
   const motePos = new Float32Array(moteCount * 3);
-  const moteBaseY = new Float32Array(moteCount);
+  const moteSeed = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i += 1) {
     const x = (rng() - 0.5) * 130;
     const z = (rng() - 0.5) * 130;
@@ -1102,40 +1120,52 @@ export function buildIslandScenery(
     motePos[i * 3] = x;
     motePos[i * 3 + 1] = y;
     motePos[i * 3 + 2] = z;
-    moteBaseY[i] = y;
+    moteSeed[i] = i * 1.37;
   }
-  // Soft circular radial star-mote bokeh texture (NEVER render hard square dots!)
-  const moteCanvas = document.createElement('canvas');
-  moteCanvas.width = 64;
-  moteCanvas.height = 64;
-  const mctx = moteCanvas.getContext('2d')!;
-  const grad = mctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(255, 252, 224, 1)');
-  grad.addColorStop(0.35, 'rgba(255, 232, 155, 0.65)');
-  grad.addColorStop(1, 'rgba(255, 220, 120, 0)');
-  mctx.fillStyle = grad;
-  mctx.fillRect(0, 0, 64, 64);
-  const moteTex = new THREE.CanvasTexture(moteCanvas);
 
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(moteSeed, 1));
   const starMotes = new THREE.Points(
     moteGeo,
-    new THREE.PointsMaterial({
-      color: '#fff1bd',
-      map: moteTex,
-      size: 0.42,
+    new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.82,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: shared.uTime,
+        uZenithAwakened: shared.uZenithAwakened,
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uZenithAwakened;
+        varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.45 + aSeed) * 1.4;
+          p.y += sin(uTime * 0.85 + aSeed * 1.7) * 0.65 + uZenithAwakened * 2.2;
+          p.z += cos(uTime * 0.4 + aSeed * 1.1) * 1.4;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(24.0 / max(1.0, -mv.z), 2.5, 11.0);
+          vAlpha = 0.55 + 0.35 * sin(uTime * 1.8 + aSeed);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float glow = pow(1.0 - d, 2.2);
+          gl_FragColor = vec4(1.0, 0.94, 0.72, glow * vAlpha);
+        }
+      `,
     }),
   );
   scene.add(starMotes);
 
   const updateAmbient = (delta: number, elapsed: number, zenithEnergized: number, zenithComplete: boolean) => {
-    // Rotate the 3 colossal Zenith Astrolabe Rings:
-    // Dormant = slow asynchronous drift; Energized (all 3 pillars active!) = crisp harmonic alignment lock!
     for (let i = 0; i < zenithRings.length; i += 1) {
       const rg = zenithRings[i];
       if (zenithComplete) {
@@ -1143,27 +1173,14 @@ export function buildIslandScenery(
         rg.rotation.x = THREE.MathUtils.lerp(rg.rotation.x, 0.08 * (i - 1), delta * 2);
         rg.rotation.z = THREE.MathUtils.lerp(rg.rotation.z, 0, delta * 2);
       } else if (zenithEnergized >= 0.95) {
-        // Align rings cleanly toward the Northern Celestial Axis so Step 3 sighting frames them majestically!
-        const targetY = 0;
-        const targetX = (i - 1) * 0.14;
-        const targetZ = 0;
-        rg.rotation.y = THREE.MathUtils.lerp(rg.rotation.y, targetY, 1 - Math.exp(-delta * 2.5));
-        rg.rotation.x = THREE.MathUtils.lerp(rg.rotation.x, targetX, 1 - Math.exp(-delta * 2.5));
-        rg.rotation.z = THREE.MathUtils.lerp(rg.rotation.z, targetZ, 1 - Math.exp(-delta * 2.5));
+        rg.rotation.y = THREE.MathUtils.lerp(rg.rotation.y, 0, 1 - Math.exp(-delta * 2.5));
+        rg.rotation.x = THREE.MathUtils.lerp(rg.rotation.x, (i - 1) * 0.14, 1 - Math.exp(-delta * 2.5));
+        rg.rotation.z = THREE.MathUtils.lerp(rg.rotation.z, 0, 1 - Math.exp(-delta * 2.5));
       } else {
         const dir = i % 2 === 0 ? 1 : -1;
         rg.rotation.y += delta * (0.08 + i * 0.035) * dir;
       }
     }
-
-    // Float golden star motes gently in breeze
-    const attr = starMotes.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < moteCount; i += 1) {
-      const x = attr.getX(i) + Math.sin(elapsed * 0.4 + i) * delta * 0.35;
-      const y = moteBaseY[i] + Math.sin(elapsed * 0.8 + i * 1.7) * 0.65 + (zenithComplete ? 2.5 : 0);
-      attr.setXYZ(i, x, y, attr.getZ(i));
-    }
-    attr.needsUpdate = true;
 
     // Pulse ignited regional Star-Beacon flames
     for (const flame of beaconFlames.values()) {

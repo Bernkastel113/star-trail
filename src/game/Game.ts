@@ -88,35 +88,35 @@ export class Game {
     this.renderer = createRenderer(canvas);
     this.scene.fog = this.fog;
 
-    // HDR HalfFloat EffectComposer + Selective Bloom (threshold 1.15 keeps sunlit marble crisp!)
+    // Lightweight Half-Res Selective Bloom (samples: 0 avoids 64-bit MSAA GPU stall!)
     const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
       type: THREE.HalfFloatType,
-      samples: 2,
+      samples: 0,
     });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.38, // strength
+      new THREE.Vector2(Math.max(1, window.innerWidth >> 1), Math.max(1, window.innerHeight >> 1)),
+      0.34, // strength
       0.36, // radius
       1.15, // HDR threshold — only glowing crystals, sun core, beams & star-trails bloom!
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
-    // Lighting: Player-focused 70m Texel-Snapped 2048px Directional Sun + Sky Hemisphere + Soft Bounce Fill
+    // Lighting: Player-focused 54m Texel-Snapped 1024px Directional Sun (4x faster shadow pass, crisp ~5cm texels!)
     this.sunLight = new THREE.DirectionalLight('#fff5e0', 1.65);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 4;
-    this.sunLight.shadow.camera.far = 160;
-    const halfFrustum = 35; // 70m x 70m tight Genshin shadow box (~3.4cm/texel!)
+    this.sunLight.shadow.camera.far = 140;
+    const halfFrustum = 27; // 54m x 54m tight Genshin shadow box (~5.2cm/texel!)
     this.sunLight.shadow.camera.left = -halfFrustum;
     this.sunLight.shadow.camera.right = halfFrustum;
     this.sunLight.shadow.camera.top = halfFrustum;
     this.sunLight.shadow.camera.bottom = -halfFrustum;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.028;
     this.scene.add(this.sunLight, this.sunLight.target);
 
     this.hemiLight = new THREE.HemisphereLight('#a4dcff', '#6f9174', 0.72);
@@ -322,11 +322,11 @@ export class Game {
   }
 
   private handleResize(force = false): void {
-    const info = resizeRenderer(this.renderer, this.camera, 1.5);
+    const info = resizeRenderer(this.renderer, this.camera, 1.25);
     if (info.resized || force) {
       this.composer.setPixelRatio(info.dpr);
       this.composer.setSize(info.width, info.height);
-      this.bloomPass.setSize(info.width, info.height);
+      this.bloomPass.setSize(Math.max(1, info.width >> 1), Math.max(1, info.height >> 1));
     }
   }
 
@@ -709,8 +709,8 @@ export class Game {
    */
   private updateTexelSnappedSunShadow(sunDir: THREE.Vector3): void {
     const cam = this.sunLight.shadow.camera;
-    const worldSize = cam.right - cam.left; // 70m
-    const texelSize = worldSize / 2048;
+    const worldSize = cam.right - cam.left; // 54m
+    const texelSize = worldSize / 1024;
 
     const focusX = this.mode === 'title' ? 0 : this.playerPos.x;
     const focusY = this.mode === 'title' ? 4 : this.playerPos.y;

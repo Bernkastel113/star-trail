@@ -23,10 +23,10 @@ export class MirrorPoolReflector {
     this.center = center.clone();
     this.planeY = center.y;
 
-    this.renderTarget = new THREE.WebGLRenderTarget(512, 512, {
+    this.renderTarget = new THREE.WebGLRenderTarget(384, 384, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
-      type: THREE.HalfFloatType,
+      type: THREE.UnsignedByteType,
       depthBuffer: true,
     });
 
@@ -99,8 +99,8 @@ export class MirrorPoolReflector {
     mat.uniforms.uTime.value = elapsed;
     mat.uniforms.uGlow.value = alignmentGlow;
 
-    // Performance gate: skip planar render target when player is > 45m away!
-    if (playerPos.distanceToSquared(this.center) > 45 * 45) return;
+    // Performance gate: skip planar render target when player is > 38m away!
+    if (playerPos.distanceToSquared(this.center) > 38 * 38) return;
 
     // Mirror main camera vertically across y = planeY
     this.tmpPos.copy(mainCamera.position);
