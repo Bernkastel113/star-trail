@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>青铜与琥珀：风蚀回响 · Verdigris &amp; Amber</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 30,16 16,30 2,16' fill='%23f5b942' stroke='%232d8b78' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <script type="module" crossorigin src="./assets/index-2YJ8mc7z.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B9wEd0KV.css">
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Subtle screen-edge flash for lightning / time rewind -->
+      <div id="screen-flash" aria-hidden="true"></div>
+
+      <!-- Top-Left: Diegetic Conduit Seals & Current Karst Micro-Biome -->
+      <header id="hud-top-left" class="hud-cluster">
+        <div class="sanctuary-crest">
+          <div class="biome-caption" id="hud-biome-name">起始瞭望台 · 风蚀圣谷</div>
+          <div class="seal-row" role="status" aria-label="圣谷共鸣印记">
+            <div class="conduit-seal" id="seal-west" title="西翼·叠水浮闸铜渠">
+              <span class="seal-diamond"></span>
+              <span class="seal-text">叠水</span>
+            </div>
+            <div class="conduit-seal" id="seal-north" title="北翼·雷暴岩脊铜渠">
+              <span class="seal-diamond"></span>
+              <span class="seal-text">雷岩</span>
+            </div>
+            <div class="conduit-seal" id="seal-east" title="东翼·回声裂谷铜渠">
+              <span class="seal-diamond"></span>
+              <span class="seal-text">裂谷</span>
+            </div>
+            <div class="conduit-seal capacitor-seal" id="seal-capacitor" title="圣殿高台天雷蓄能">
+              <span class="seal-diamond"></span>
+              <span class="seal-text">蓄雷</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Top-Right: Compact Sculpted Icon Controls -->
+      <nav id="hud-top-right" class="hud-cluster" aria-label="快捷控制">
+        <div class="weather-badge" id="hud-weather-badge">晴空微风</div>
+        <button type="button" class="icon-btn" id="btn-hud-focus" title="寻音凝视 (右键 / C)">
+          凝视
+        </button>
+        <button type="button" class="icon-btn" id="btn-hud-mute" title="静音切换 (M)">
+          音律
+        </button>
+        <button type="button" class="icon-btn" id="btn-hud-pause" title="暂停与设置 (P)">
+          设置
+        </button>
+      </nav>
+
+      <!-- Gentle Non-Blocking Awakening Banner (fades smoothly upon movement) -->
+      <section id="awakening-banner" aria-live="polite">
+        <h1 class="awakening-title">青铜与琥珀：风蚀回响</h1>
+        <p class="awakening-sub">
+          点击画面锁定视角 · <span>WASD</span> 移动攀爬 · <span>空格</span> 跳跃/滑翔 ·
+          <span>E</span> 拾放 · <span>F/左键</span> 敲击/投掷 · <span>Q</span> 单体溯时 ·
+          <span>T→R</span> 时锚残影 · <span>右键/C</span> 寻音凝视
+        </p>
+      </section>
+
+      <!-- Center Geometric Reticle & Contextual Affordance Prompt -->
+      <div id="reticle-layer" aria-hidden="true">
+        <div id="reticle-ring">
+          <span class="reticle-dot"></span>
+        </div>
+        <div id="context-prompt" class="hidden"></div>
+      </div>
+
+      <!-- Center-Top Epiphany / Milestone Strip & Hazard Warning Strip -->
+      <div id="banner-stack" aria-live="polite">
+        <div id="hazard-strip" class="hidden"></div>
+        <div id="milestone-toast" class="hidden">
+          <div class="toast-title" id="toast-title"></div>
+          <div class="toast-sub" id="toast-sub"></div>
+        </div>
+      </div>
+
+      <!-- Bottom-Center: Temporal Echo Timeline Arc & Stamina Gauge -->
+      <div id="hud-bottom-center">
+        <div id="stamina-cluster" class="hidden">
+          <span class="meter-label" id="stamina-label">气力</span>
+          <div class="meter-track">
+            <div class="meter-fill stamina-fill" id="stamina-fill"></div>
+          </div>
+        </div>
+
+        <div id="temporal-cluster">
+          <div class="temporal-header">
+            <span id="temporal-status">琥珀时锚待命 · 按 [T] 布设时锚</span>
+            <span id="cadence-indicator" class="cadence-tag hidden">五钟首拍已共鸣</span>
+          </div>
+          <div class="meter-track temporal-track">
+            <div class="meter-fill temporal-fill" id="temporal-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touch Controls for Mobile / Tablet Viewports -->
+      <div id="touch-layer">
+        <div id="touch-stick" aria-label="移动摇杆">
+          <div id="touch-knob"></div>
+        </div>
+        <div id="touch-actions">
+          <button type="button" class="touch-btn" id="btn-touch-jump">跳/翼</button>
+          <button type="button" class="touch-btn" id="btn-touch-grab">拾取</button>
+          <button type="button" class="touch-btn" id="btn-touch-strike">敲/掷</button>
+          <button type="button" class="touch-btn accent-amber" id="btn-touch-recall">溯物</button>
+          <button type="button" class="touch-btn accent-amber" id="btn-touch-anchor">设锚</button>
+          <button type="button" class="touch-btn accent-jade" id="btn-touch-rewind">残影</button>
+          <button type="button" class="touch-btn" id="btn-touch-focus">凝视</button>
+        </div>
+      </div>
+
+      <!-- Pause & Settings Modal -->
+      <div id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="bronze-panel">
+          <h2 class="panel-heading">铸钟行囊 · 调律设置</h2>
+          <p class="panel-lore">
+            山谷中的<strong>琥珀金器</strong>顺应时流倒转，<strong>铜绿青铜</strong>脱离因果常驻原位。三条导音铜渠皆汇向圣殿，而终局答案自始至终镌刻在飞檐与石拱之间。
+          </p>
+          <div class="setting-row">
+            <label for="slider-volume">山谷声学音量</label>
+            <input id="slider-volume" type="range" min="0" max="100" value="78" />
+          </div>
+          <div class="setting-row">
+            <label for="slider-sens">视角转动灵敏度</label>
+            <input id="slider-sens" type="range" min="40" max="200" value="100" />
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="action-btn primary" id="btn-resume">继续探索</button>
+            <button type="button" class="action-btn" id="btn-reset-run">重归起始瞭望台</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sanctum Victory / Dual-Ending Overlay -->
+      <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="bronze-panel victory-panel">
+          <div class="victory-crest" id="victory-badge">万象共鸣</div>
+          <h2 class="panel-heading" id="victory-title">三重玄钟圣殿已洞开</h2>
+          <p class="panel-lore" id="victory-desc"></p>
+          <div class="victory-metrics" id="victory-metrics"></div>
+          <div class="panel-actions">
+            <button type="button" class="action-btn primary" id="btn-continue-roam">
+              步入时律炉心自由漫游
+            </button>
+            <button type="button" class="action-btn" id="btn-replay-sanctuary">
+              开启新轮回（验证速通知识锁）
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
