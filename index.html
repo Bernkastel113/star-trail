@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#142342" />
+    <link rel="icon" href="data:," />
+    <title>星轨 · Star Trail</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="星轨 3D 开放岛屿启发式解谜画布"></canvas>
+
+      <!-- Minimalist Diegetic Gameplay HUD -->
+      <section id="hud" class="hidden" aria-live="polite">
+        <div id="top-left-signet" title="星屿共鸣徽记">
+          <div class="signet-row">
+            <span id="dot-east" class="star-dot" title="东境曦光"></span>
+            <span id="dot-sw" class="star-dot" title="西南鸣风"></span>
+            <span id="dot-nw" class="star-dot" title="西北碧汐"></span>
+            <span id="dot-north" class="star-dot" title="北境断穹"></span>
+          </div>
+          <div class="zenith-row">
+            <span id="z-dot-1" class="zenith-pip"></span>
+            <span id="z-dot-2" class="zenith-pip"></span>
+            <span id="z-dot-3" class="zenith-pip"></span>
+          </div>
+        </div>
+
+        <div id="top-right-cluster">
+          <div id="celestial-dial" title="天时与潮汐（长按 T 拨动天时）">
+            <div class="dial-tide-track"><div id="dial-tide-fill"></div></div>
+            <div id="dial-hand">
+              <span class="dial-sun">☀</span>
+              <span class="dial-moon">☾</span>
+            </div>
+            <span id="clock-label">10:20</span>
+          </div>
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="静音切换">♪</button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="暂停与操作">☰</button>
+        </div>
+
+        <div id="gaze-reticle" aria-hidden="true">
+          <div class="gaze-ring-outer"></div>
+          <div id="gaze-ring-inner"></div>
+          <div class="gaze-dot"></div>
+        </div>
+
+        <div id="world-toast" role="status"></div>
+
+        <div id="interact-prompt">
+          <kbd id="prompt-key">E</kbd>
+          <span id="prompt-text">交互</span>
+        </div>
+
+        <div id="key-ribbon" aria-hidden="true">
+          <span><b>WASD</b> 移动</span>
+          <span><b>Space</b> 跳跃/星翼</span>
+          <span><b>E</b> 搬运/转镜</span>
+          <span><b>F</b> 星铃共鸣</span>
+          <span><b>右键/Q</b> 星瞳</span>
+          <span><b>长按 T</b> 拨动天时</span>
+        </div>
+      </section>
+
+      <!-- Touch Controls (Mobile Only) -->
+      <div id="touch-controls" aria-hidden="true">
+        <div id="touch-stick"><div id="touch-knob"></div></div>
+        <div id="touch-actions">
+          <button id="t-jump" type="button">跃</button>
+          <button id="t-interact" type="button">手</button>
+          <button id="t-chime" type="button">铃</button>
+          <button id="t-gaze" type="button">瞳</button>
+          <button id="t-time" type="button">时</button>
+        </div>
+      </div>
+
+      <!-- Opening Title Screen (Live 3D Scenic Island Running Behind!) -->
+      <section id="title-overlay" class="overlay">
+        <div class="title-frame">
+          <div class="title-crest">✦</div>
+          <h1>星轨</h1>
+          <p class="title-sub">STAR TRAIL · 璃光星屿</p>
+          <p class="title-poem">光影 · 潮汐 · 共鸣 · 视准<br />一切法则皆已展现于眼前</p>
+          <button id="btn-start" class="primary-btn" type="button">踏入星屿</button>
+          <div class="title-hint">左键拖拽或点击锁定视角 · 右键 / Q 星瞳凝视 · 长按 T 拨动天时</div>
+        </div>
+      </section>
+
+      <!-- Pause & Audio/Controls Drawer -->
+      <section id="pause-overlay" class="overlay hidden">
+        <div class="modal-panel">
+          <h2>星屿休止</h2>
+          <div class="controls-grid">
+            <div><kbd>W A S D</kbd><span>移动 / 滑翔转向</span></div>
+            <div><kbd>Shift</kbd><span>轻盈疾跑 / 精细转镜</span></div>
+            <div><kbd>Space</kbd><span>跳跃 / 空中再按展开星翼</span></div>
+            <div><kbd>左键拖拽 / 方向键</kbd><span>自由环绕视角</span></div>
+            <div><kbd>右键 / Q</kbd><span>星瞳凝视（透视对齐）</span></div>
+            <div><kbd>E</kbd><span>搬运石块 / 旋转折光镜与回音盾</span></div>
+            <div><kbd>F</kbd><span>敲击风鸣管 / 寻音 / 点燃星轨</span></div>
+            <div><kbd>长按 T</kbd><span>静坐拨动日升月落与潮汐</span></div>
+          </div>
+          <div class="sliders">
+            <label>主音量 <input id="vol-master" type="range" min="0" max="100" value="78" /></label>
+            <label>动态交响 <input id="vol-music" type="range" min="0" max="100" value="72" /></label>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-resume" class="primary-btn" type="button">继续探索</button>
+            <button id="btn-restart" class="secondary-btn" type="button">重归星屿初晓</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Zenith Awakening Ending Overlay -->
+      <section id="ending-overlay" class="overlay hidden">
+        <div class="modal-panel ending-panel">
+          <div class="title-crest">✦</div>
+          <h2>天顶星轨 · 既明</h2>
+          <p class="ending-text">
+            日光生风，月潮调音，阴影藏蕊，视准贯穹。<br />
+            你未曾寻找任何钥匙——你只是读懂了这座岛屿原本的呼吸。
+          </p>
+          <div class="modal-actions">
+            <button id="btn-ending-continue" class="primary-btn" type="button">留驻星屿漫游</button>
+            <button id="btn-ending-restart" class="secondary-btn" type="button">新周目极速启程</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
